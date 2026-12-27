@@ -200,6 +200,8 @@ export interface FullMockTestListItem {
   shuffleOptions: boolean;
   showResultsImmediately: boolean;
   isActive: boolean;
+  isArchived?: boolean;
+  hasAttempts?: boolean;
   createdAt: string;
   updatedAt: string;
   /** Admin-only: safe questions grouped by subject (published detail). */

@@ -18,6 +18,11 @@ vi.mock("@/components/ConfirmModal", () => ({
 }));
 
 vi.mock("@/app/services/ezprep-api", () => ({
+  formatEzPrepError: (_error: unknown, fallback: string) => fallback,
+  publishedPapersApi: {
+    archive: vi.fn(),
+    remove: vi.fn(),
+  },
   catalogApi: {
     listAllExams: vi.fn(),
   },
@@ -33,7 +38,7 @@ vi.mock("./api", () => ({
   },
 }));
 
-import { catalogApi } from "@/app/services/ezprep-api";
+import { catalogApi, publishedPapersApi } from "@/app/services/ezprep-api";
 import { sprintTestsApi } from "./api";
 
 const listAllExams = vi.mocked(catalogApi.listAllExams);
@@ -174,5 +179,60 @@ describe("SprintTestsPage", () => {
     expect(router.push).toHaveBeenCalledWith("/admin/sprint-tests/drafts/draft-1");
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     expect(router.push).toHaveBeenCalledWith("/admin/sprint-tests/sp-1");
+  });
+
+  it("reloads after archiving and shows the archived status", async () => {
+    vi.mocked(publishedPapersApi.archive).mockResolvedValue({ message: "ok" });
+    const first = await listPublished({ page: 1, limit: 10 });
+    listPublished.mockClear();
+    listPublished.mockResolvedValueOnce(first).mockResolvedValue({
+      ...first,
+      data: [{ ...first.data[0], isArchived: true }],
+    });
+
+    render(<SprintTestsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+
+    expect(await screen.findByText("Archived")).toBeInTheDocument();
+    expect(publishedPapersApi.archive).toHaveBeenCalledWith("sp-1");
+  });
+
+  it("reloads after deleting a test", async () => {
+    vi.mocked(publishedPapersApi.remove).mockResolvedValue({ message: "ok" });
+    const first = await listPublished({ page: 1, limit: 10 });
+    listPublished.mockClear();
+    listPublished.mockResolvedValue({
+      ...first,
+      data: [{ ...first.data[0], hasAttempts: false }],
+    });
+
+    render(<SprintTestsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(listPublished).toHaveBeenCalledTimes(2));
+    expect(publishedPapersApi.remove).toHaveBeenCalledWith("sp-1");
+  });
+
+  it("steps back a page after deleting the only row on it", async () => {
+    vi.mocked(publishedPapersApi.remove).mockResolvedValue({ message: "ok" });
+    const first = await listPublished({ page: 1, limit: 10 });
+    listPublished.mockClear();
+    listPublished.mockResolvedValue({
+      ...first,
+      data: [{ ...first.data[0], hasAttempts: false }],
+      pagination: { total: 11, page: 1, limit: 10, totalPages: 2, hasNextPage: true, hasPrevPage: false },
+    });
+
+    render(<SprintTestsPage />);
+    await screen.findByText("Published sprint");
+    fireEvent.click(screen.getByTitle("2"));
+    await waitFor(() =>
+      expect(listPublished).toHaveBeenLastCalledWith({ page: 2, limit: 10 })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() =>
+      expect(listPublished).toHaveBeenLastCalledWith({ page: 1, limit: 10 })
+    );
   });
 });

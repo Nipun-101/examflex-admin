@@ -2,13 +2,15 @@
 
 import { Button, Card, Form, Input, InputNumber, Slider, Table, Switch, Space, message, Tag } from "antd";
 import { ConsolePageShell } from "../_components/console-list";
+import { PaperStatusTag } from "../_components/PaperStatusTag";
+import { PublishedPaperActions } from "../_components/PublishedPaperActions";
 import { Select } from "@/app/components/SearchableSelect";
 import { PlusOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { Breakpoint } from 'antd/es/_util/responsiveObserver';
 import { showConfirmModal } from '@/components/ConfirmModal';
 import { useRouter } from "next/navigation";
-import { catalogApi, formatEzPrepError, mockTestsApi, refId, type Exam } from "@/app/services/ezprep-api";
+import { catalogApi, formatEzPrepError, mockTestsApi, refId, type Exam, type MockTest } from "@/app/services/ezprep-api";
 import { setFormValue } from "@/app/lib/form-store";
 import { AccessModeSwitch } from "@/app/components/AccessModeSwitch";
 import { ChapterUi } from "@/app/lib/chapter-ui";
@@ -139,23 +141,20 @@ export default function MockTestsPage() {
       dataIndex: "isActive",
       key: "isActive",
       responsive: ['lg', 'xl', 'xxl'] as Breakpoint[],
-      render: (isActive: boolean) => (
-        <Tag color={isActive ? 'green' : 'red'}>
-          {isActive ? 'Active' : 'Inactive'}
-        </Tag>
+      render: (isActive: boolean, record: MockTest) => (
+        <PaperStatusTag isActive={isActive} isArchived={record.isArchived} />
       ),
     },
     {
       title: "Actions",
       key: "actions",
-      render: (record: any) => (
-        <Button
-          type="link"
-          size="small"
-          onClick={() => router.push(`/admin/mock-tests/${record.id}`)}
-        >
-          View
-        </Button>
+      render: (record: MockTest) => (
+        <PublishedPaperActions
+          paper={record}
+          onView={() => router.push(`/admin/mock-tests/${record.id}`)}
+          onChanged={() => void fetchMockTests()}
+          onDeleted={handleDeleted}
+        />
       ),
     },
   ];
@@ -179,6 +178,15 @@ export default function MockTestsPage() {
       message.error(formatEzPrepError(error, 'Failed to fetch mock tests'));
     } finally {
       setTableLoading(false);
+    }
+  };
+
+  const handleDeleted = () => {
+    // Deleting the only row of a later page steps back one page.
+    if (mockTests.length === 1 && pagination.current > 1) {
+      setPagination((prev) => ({ ...prev, current: prev.current - 1 }));
+    } else {
+      void fetchMockTests();
     }
   };
 
@@ -865,6 +873,7 @@ export default function MockTestsPage() {
             />
           </div>
           <Table 
+            scroll={{ x: true }}
             columns={columns} 
             dataSource={mockTests}
             rowKey="id"

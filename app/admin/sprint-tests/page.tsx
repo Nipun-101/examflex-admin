@@ -14,6 +14,8 @@ import {
   message,
 } from "antd";
 import { ConsolePageShell } from "../_components/console-list";
+import { PaperStatusTag } from "../_components/PaperStatusTag";
+import { PublishedPaperActions } from "../_components/PublishedPaperActions";
 import { Select } from "@/app/components/SearchableSelect";
 import { PlusOutlined } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
@@ -85,6 +87,15 @@ export default function SprintTestsPage() {
   useEffect(() => {
     void fetchPublished();
   }, [fetchPublished]);
+
+  const handleDeleted = () => {
+    // Deleting the only row of a later page steps back one page.
+    if (published.length === 1 && pagination.current > 1) {
+      setPagination((prev) => ({ ...prev, current: prev.current - 1 }));
+    } else {
+      void fetchPublished();
+    }
+  };
 
   const handleCreate = async (values: {
     examId: string;
@@ -297,6 +308,7 @@ export default function SprintTestsPage() {
             />
           </div>
           <Table
+            scroll={{ x: true }}
             rowKey="id"
             loading={publishedLoading}
             dataSource={published}
@@ -332,23 +344,23 @@ export default function SprintTestsPage() {
                 title: "Status",
                 dataIndex: "isActive",
                 key: "isActive",
-                render: (isActive: boolean) => (
-                  <Tag color={isActive ? "green" : "red"}>
-                    {isActive ? "Active" : "Inactive"}
-                  </Tag>
+                render: (isActive: boolean, record: SprintTest) => (
+                  <PaperStatusTag
+                    isActive={isActive}
+                    isArchived={record.isArchived}
+                  />
                 ),
               },
               {
                 title: "Actions",
                 key: "actions",
                 render: (record: SprintTest) => (
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => router.push(`/admin/sprint-tests/${record.id}`)}
-                  >
-                    View
-                  </Button>
+                  <PublishedPaperActions
+                    paper={record}
+                    onView={() => router.push(`/admin/sprint-tests/${record.id}`)}
+                    onChanged={() => void fetchPublished()}
+                    onDeleted={handleDeleted}
+                  />
                 ),
               },
             ]}

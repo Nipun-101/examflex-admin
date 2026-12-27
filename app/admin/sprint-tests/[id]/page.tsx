@@ -102,7 +102,7 @@ export default function PublishedSprintPage(props: { params: Promise<{ id: strin
       eyebrow="Sprint test"
       title={test.title || "Sprint Test"}
       back={{ label: "Back to Sprint tests", onClick: () => router.push("/admin/sprint-tests") }}
-      badge={test.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>}
+      badge={test.isArchived ? <Pill tone="amber">Archived</Pill> : test.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>}
     >
       <DetailSection title="Test details" icon={ClipboardList} tone="green">
         <DetailGrid>

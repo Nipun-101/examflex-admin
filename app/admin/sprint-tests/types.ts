@@ -98,6 +98,8 @@ export interface SprintTest {
   shuffleOptions: boolean;
   showResultsImmediately: boolean;
   isActive: boolean;
+  isArchived?: boolean;
+  hasAttempts?: boolean;
   createdAt?: string;
   updatedAt?: string;
   questions?: SprintQuestionItem[];

@@ -182,7 +182,7 @@ export default function PublishedFullMockPage(props: {
       eyebrow="Full mock test"
       title={test.title || "Full Mock Test"}
       back={{ label: "Back to Full mock tests", onClick: () => router.push("/admin/full-mock-tests") }}
-      badge={test.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>}
+      badge={test.isArchived ? <Pill tone="amber">Archived</Pill> : test.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>}
     >
       <DetailSection title="Test details" icon={ClipboardList} tone="green">
         <DetailGrid>

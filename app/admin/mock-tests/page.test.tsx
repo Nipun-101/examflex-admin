@@ -25,7 +25,6 @@ vi.mock("@/app/services/ezprep-api", async () => {
       list: vi.fn(),
       create: vi.fn(),
       get: vi.fn(),
-      update: vi.fn(),
     },
     catalogApi: {
       ...actual.catalogApi,
@@ -46,7 +45,12 @@ vi.mock("./api", () => ({
   },
 }));
 
-import { catalogApi, mockTestsApi, type MockTest } from "@/app/services/ezprep-api";
+import {
+  catalogApi,
+  mockTestsApi,
+  publishedPapersApi,
+  type MockTest,
+} from "@/app/services/ezprep-api";
 import { topicWiseDraftsApi } from "./api";
 
 const list = vi.mocked(mockTestsApi.list);
@@ -524,5 +528,75 @@ describe("MockTestsPage", () => {
 
     render(<MockTestsPage />);
     expect(await screen.findAllByText("No data")).not.toHaveLength(0);
+  });
+
+  describe("published row actions", () => {
+    function mockRow(extra: { isArchived?: boolean; hasAttempts?: boolean }) {
+      list.mockResolvedValue({
+        message: "ok",
+        data: [{ ...mockTest, ...extra }],
+        pagination: { total: 11, page: 1, limit: 10, totalPages: 2 },
+      });
+    }
+
+    it("reloads after archiving and after unarchiving", async () => {
+      const unarchive = vi
+        .spyOn(publishedPapersApi, "unarchive")
+        .mockResolvedValue({ message: "ok" });
+      vi.spyOn(publishedPapersApi, "archive").mockResolvedValue({
+        message: "ok",
+      });
+      await renderReady();
+
+      mockRow({ isArchived: true });
+      list.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Unarchive" })
+      );
+
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      expect(unarchive).toHaveBeenCalledWith(mockTest.id);
+    });
+
+    it("reloads after a delete, stepping back from an emptied page", async () => {
+      const remove = vi
+        .spyOn(publishedPapersApi, "remove")
+        .mockResolvedValue({ message: "ok" });
+      await renderReady();
+      mockRow({ hasAttempts: false });
+      vi.spyOn(publishedPapersApi, "archive").mockResolvedValue({
+        message: "ok",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Delete" })
+        ).toBeEnabled()
+      );
+
+      list.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      expect(remove).toHaveBeenCalledWith(mockTest.id);
+
+      fireEvent.click(screen.getAllByTitle("2").at(-1) as HTMLElement);
+      await waitFor(() =>
+        expect(list).toHaveBeenLastCalledWith(
+          expect.objectContaining({ page: 2 })
+        )
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Delete" })
+        ).toBeEnabled()
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() =>
+        expect(list).toHaveBeenLastCalledWith(
+          expect.objectContaining({ page: 1 })
+        )
+      );
+    });
   });
 });

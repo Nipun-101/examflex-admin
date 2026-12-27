@@ -31,11 +31,10 @@ beforeEach(() => {
 });
 
 describe("mockTestsApi", () => {
-  it("lists, gets, creates, and updates", async () => {
+  it("lists, gets, and creates", async () => {
     await mockTestsApi.list({ page: 1, search: "upsc" });
     await mockTestsApi.get("m1");
     await mockTestsApi.create(payload);
-    await mockTestsApi.update("m1", { ...payload, title: undefined as never });
 
     expect(get).toHaveBeenCalledWith("/v1/mock-tests", {
       searchParams: { page: 1, search: "upsc" },
@@ -48,7 +47,6 @@ describe("mockTestsApi", () => {
       subject: "s1",
       difficultyDistribution: { easy: 4, medium: 4, hard: 2 },
     });
-    expect(patch.mock.calls[0][0]).toBe("/v1/mock-tests/m1");
-    expect(patch.mock.calls[0][1]).not.toHaveProperty("title");
+    expect(patch).not.toHaveBeenCalled();
   });
 });

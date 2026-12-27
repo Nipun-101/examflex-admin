@@ -50,6 +50,8 @@ export interface MockTest {
   shuffleOptions: boolean;
   showResultsImmediately: boolean;
   isActive: boolean;
+  isArchived?: boolean;
+  hasAttempts?: boolean;
   difficultyDistribution?: DifficultyDistribution;
   questions?: MockTestQuestion[];
   questionIds?: MockTestQuestion[];
@@ -98,13 +100,6 @@ export const mockTestsApi = {
     return ezPrepApiClient.post<ApiItemResponse<MockTest>>(
       "/v1/mock-tests",
       omitEmpty(body as Record<string, unknown>)
-    );
-  },
-
-  update(id: string, body: CreateMockTestPayload) {
-    return ezPrepApiClient.patch<ApiItemResponse<MockTest>>(
-      `/v1/mock-tests/${id}`,
-      omitUndefined(body as Record<string, unknown>)
     );
   },
 };

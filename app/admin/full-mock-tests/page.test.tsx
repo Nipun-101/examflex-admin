@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { message } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import FullMockTestsPage from "./page";
+import { publishedPapersApi } from "@/app/services/ezprep-api";
 import type {
   DraftListItem,
   FullMockExamListItem,
@@ -359,5 +360,75 @@ describe("FullMockTestsPage", () => {
     listPublished.mockRejectedValue(new Error("nope"));
     render(<FullMockTestsPage />);
     await waitFor(() => expect(message.error).toHaveBeenCalled());
+  });
+
+  describe("published row actions", () => {
+    function mockRow(extra: { isArchived?: boolean; hasAttempts?: boolean }) {
+      listPublished.mockResolvedValue({
+        message: "ok",
+        data: [{ ...published, ...extra }],
+        pagination: { total: 11, page: 1, limit: 10, totalPages: 2 },
+      });
+    }
+
+    it("reloads after archiving and after unarchiving", async () => {
+      const unarchive = vi
+        .spyOn(publishedPapersApi, "unarchive")
+        .mockResolvedValue({ message: "ok" });
+      vi.spyOn(publishedPapersApi, "archive").mockResolvedValue({
+        message: "ok",
+      });
+      await renderReady();
+
+      mockRow({ isArchived: true });
+      listPublished.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Unarchive" })
+      );
+
+      await waitFor(() => expect(listPublished).toHaveBeenCalledTimes(2));
+      expect(unarchive).toHaveBeenCalledWith(published.id);
+    });
+
+    it("reloads after a delete, stepping back from an emptied page", async () => {
+      const remove = vi
+        .spyOn(publishedPapersApi, "remove")
+        .mockResolvedValue({ message: "ok" });
+      await renderReady();
+      mockRow({ hasAttempts: false });
+      vi.spyOn(publishedPapersApi, "archive").mockResolvedValue({
+        message: "ok",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Delete" })
+        ).toBeEnabled()
+      );
+
+      listPublished.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(listPublished).toHaveBeenCalled());
+      expect(remove).toHaveBeenCalledWith(published.id);
+
+      fireEvent.click(screen.getAllByTitle("2").at(-1) as HTMLElement);
+      await waitFor(() =>
+        expect(listPublished).toHaveBeenLastCalledWith(
+          expect.objectContaining({ page: 2 })
+        )
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Delete" })
+        ).toBeEnabled()
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() =>
+        expect(listPublished).toHaveBeenLastCalledWith(
+          expect.objectContaining({ page: 1 })
+        )
+      );
+    });
   });
 });

@@ -5,6 +5,7 @@ export * from "./catalog";
 export * from "./questions";
 export * from "./equations";
 export * from "./mock-tests";
+export * from "./published-papers";
 export * from "./files";
 export * from "./current-affairs";
 export * from "./recommendations";
