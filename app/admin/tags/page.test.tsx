@@ -1,13 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { message } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Subject, Tag } from "@/app/services/ezprep-api";
 import TagsPage from "./page";
 
-const { push, replace, refresh } = vi.hoisted(() => ({
+const { push, replace, refresh, url } = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   refresh: vi.fn(),
+  url: { query: "", listeners: new Set<() => void>() },
 }));
 
 vi.mock("@/app/services/ezprep-api", async () => {
@@ -25,9 +26,19 @@ vi.mock("@/app/services/ezprep-api", async () => {
   };
 });
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace, refresh }),
-}));
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    url.listeners.add(listener);
+    return () => url.listeners.delete(listener);
+  };
+  return {
+    useRouter: () => ({ push, replace, refresh }),
+    usePathname: () => "/admin/tags",
+    useSearchParams: () =>
+      new URLSearchParams(useSyncExternalStore(subscribe, () => url.query)),
+  };
+});
 
 vi.mock("@/components/ConfirmModal", () => ({
   showConfirmModal: vi.fn(({ onConfirm }: { onConfirm: () => void }) => onConfirm()),
@@ -130,6 +141,12 @@ describe("TagsPage", { timeout: 15000 }, () => {
     createTag.mockReset();
     deleteTag.mockReset();
     push.mockReset();
+    url.query = "";
+    replace.mockReset();
+    replace.mockImplementation((href: string) => {
+      url.query = href.split("?")[1] ?? "";
+      url.listeners.forEach((listener) => listener());
+    });
     vi.mocked(showConfirmModal).mockClear();
     listSubjects.mockResolvedValue({ message: "ok", data: [makeSubject()] });
     vi.spyOn(message, "error").mockImplementation(
@@ -172,7 +189,11 @@ describe("TagsPage", { timeout: 15000 }, () => {
     await findRow("Mathematics");
     expect(screen.getAllByText("Algebra").length).toBeGreaterThan(0);
     expect(screen.getByText("Add New Tag")).toBeInTheDocument();
-    expect(listTags).toHaveBeenCalledWith({ page: 1, limit: 10 });
+    expect(listTags).toHaveBeenCalledWith({
+      page: 1,
+      limit: 10,
+      sortBy: "updatedAt",
+    });
   });
 
   it("shows an empty table when there are no tags", async () => {
@@ -386,8 +407,15 @@ describe("TagsPage", { timeout: 15000 }, () => {
     fireEvent.click(screen.getByRole("listitem", { name: "2" }));
 
     await waitFor(() =>
-      expect(listTags).toHaveBeenCalledWith({ page: 2, limit: 10 })
+      expect(listTags).toHaveBeenCalledWith({
+        page: 2,
+        limit: 10,
+        sortBy: "updatedAt",
+      })
     );
+    expect(replace).toHaveBeenCalledWith("/admin/tags?page=2", {
+      scroll: false,
+    });
     await findRow("Hard");
   });
 
@@ -410,5 +438,190 @@ describe("TagsPage", { timeout: 15000 }, () => {
     await chooseSelectOption("Select subject", "English");
 
     expect(await screen.findByText("Select chapter")).toBeInTheDocument();
+  });
+
+  const emptyList = {
+    message: "ok",
+    data: [],
+    pagination: { ...pagination, total: 0, totalPages: 0 },
+  };
+
+  it("filters by subject and then chapter, resetting the page", async () => {
+    url.query = "page=3";
+    listTags.mockResolvedValue(emptyList);
+
+    render(<TagsPage />);
+    await findEmpty();
+    const chapterFilter = screen.getByText("Filter by chapter");
+    expect(chapterFilter.closest(".ant-select")).toHaveClass(
+      "ant-select-disabled"
+    );
+
+    await chooseSelectOption("Filter by subject", "Mathematics");
+    await waitFor(() =>
+      expect(listTags).toHaveBeenLastCalledWith({
+        page: 1,
+        limit: 10,
+        subjectId: "sub-1",
+        sortBy: "updatedAt",
+      })
+    );
+    await chooseSelectOption("Filter by chapter", "Algebra");
+    await waitFor(() =>
+      expect(listTags).toHaveBeenLastCalledWith({
+        page: 1,
+        limit: 10,
+        subjectId: "sub-1",
+        topicId: "top-1",
+        sortBy: "updatedAt",
+      })
+    );
+    expect(replace).toHaveBeenLastCalledWith(
+      "/admin/tags?subjectId=sub-1&topicId=top-1",
+      { scroll: false }
+    );
+  });
+
+  it("clears the chapter filter when the subject filter is cleared", async () => {
+    url.query = "subjectId=sub-1&topicId=top-1";
+    listTags.mockResolvedValue(emptyList);
+
+    render(<TagsPage />);
+    await findEmpty();
+    const subjectFilter = (
+      await screen.findByText("Mathematics", {
+        selector: ".ant-select-selection-item",
+      })
+    ).closest(".ant-select")!;
+    fireEvent.mouseDown(subjectFilter.querySelector(".ant-select-clear")!);
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenLastCalledWith("/admin/tags", {
+        scroll: false,
+      })
+    );
+  });
+
+  it("loads filters from the URL and keeps them on the edit link", async () => {
+    url.query = "page=2&limit=20&subjectId=sub-1&topicId=top-1";
+    listTags.mockResolvedValue({
+      message: "ok",
+      data: [makeTag()],
+      pagination: { ...pagination, total: 21, totalPages: 2 },
+    });
+
+    render(<TagsPage />);
+    await findRow("Easy");
+
+    expect(listTags).toHaveBeenCalledWith({
+      page: 2,
+      limit: 20,
+      subjectId: "sub-1",
+      topicId: "top-1",
+      sortBy: "updatedAt",
+    });
+    clickFirst(/edit/i);
+    expect(push).toHaveBeenCalledWith(
+      "/admin/tags/tag-1?page=2&limit=20&subjectId=sub-1&topicId=top-1"
+    );
+  });
+
+  it("ignores a chapter without a subject and a bad page number", async () => {
+    url.query = "topicId=top-1&page=abc";
+    listTags.mockResolvedValue(emptyList);
+
+    render(<TagsPage />);
+    await findEmpty();
+
+    expect(listTags).toHaveBeenCalledWith({
+      page: 1,
+      limit: 10,
+      sortBy: "updatedAt",
+    });
+  });
+
+  it("moves back when the page is past the last one", async () => {
+    url.query = "page=3";
+    listTags
+      .mockResolvedValueOnce({
+        message: "ok",
+        data: [],
+        pagination: { ...pagination, total: 20, totalPages: 2 },
+      })
+      .mockResolvedValue({
+        message: "ok",
+        data: [makeTag()],
+        pagination: { ...pagination, total: 20, totalPages: 2 },
+      });
+
+    render(<TagsPage />);
+
+    await findRow("Easy");
+    expect(replace).toHaveBeenCalledWith("/admin/tags?page=2", {
+      scroll: false,
+    });
+  });
+
+  it("returns to the first page after creating a tag", async () => {
+    url.query = "page=2";
+    listTags.mockResolvedValue({
+      message: "ok",
+      data: [makeTag()],
+      pagination: { ...pagination, total: 11, totalPages: 2 },
+    });
+    createTag.mockResolvedValue({ message: "ok", data: makeTag() });
+
+    render(<TagsPage />);
+    await findRow("Easy");
+    fireEvent.change(screen.getByPlaceholderText("Enter tag name"), {
+      target: { value: "Medium" },
+    });
+    await chooseSelectOption("Select subject", "Mathematics");
+    await chooseSelectOption("Select chapter", "Algebra");
+    fireEvent.click(screen.getByRole("button", { name: /create tag/i }));
+
+    await waitFor(() =>
+      expect(listTags).toHaveBeenLastCalledWith({
+        page: 1,
+        limit: 10,
+        sortBy: "updatedAt",
+      })
+    );
+  });
+
+  it("ignores a slow response for an earlier filter", async () => {
+    let finishStale: () => void = () => {};
+    let failStale: () => void = () => {};
+    const stale = {
+      message: "ok",
+      data: [makeTag({ id: "old", name: "Stale" })],
+      pagination,
+    };
+    listTags
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishStale = () => resolve(stale);
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            failStale = () => reject(new Error("late"));
+          })
+      )
+      .mockResolvedValue({ message: "ok", data: [makeTag()], pagination });
+
+    render(<TagsPage />);
+    await chooseSelectOption("Filter by subject", "Mathematics");
+    await chooseSelectOption("Filter by chapter", "Algebra");
+    await findRow("Easy");
+    await act(async () => {
+      finishStale();
+      failStale();
+    });
+
+    expect(screen.queryByText("Stale")).not.toBeInTheDocument();
+    expect(message.error).not.toHaveBeenCalled();
   });
 });

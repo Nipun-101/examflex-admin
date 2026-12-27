@@ -1,12 +1,16 @@
 "use client";
 
 import { Button, Card, Form, Upload, message } from "antd";
-import { Select } from "@/app/components/SearchableSelect";
-import { InboxOutlined } from "@ant-design/icons";
+import { Select, filterSelectOption } from "@/app/components/SearchableSelect";
+import { InboxOutlined, PlusOutlined } from "@ant-design/icons";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { catalogApi, ezPrepApiClient } from "@/app/services/ezprep-api";
+import {
+  catalogApi,
+  ezPrepApiClient,
+  type Tag,
+} from "@/app/services/ezprep-api";
 import { setFormValue, setFormValues } from "@/app/lib/form-store";
 import { ChapterUi } from "@/app/lib/chapter-ui";
 import { EditPageShell } from "@/app/components/PageLoader";
@@ -19,6 +23,10 @@ import {
   PromptEnhancerCatalogItem,
   PromptEnhancersListResponse,
 } from "../types";
+import { CreateTagModal } from "./CreateTagModal";
+
+/** Dropdown entry that opens the create popup. It is never a selected tag. */
+const CREATE_TAG_OPTION = "__create_tag__";
 
 export default function BulkUploadFormPage() {
   const [form] = Form.useForm();
@@ -34,6 +42,8 @@ export default function BulkUploadFormPage() {
     PromptEnhancerCatalogItem[]
   >(FALLBACK_PROMPT_ENHANCERS);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [createTagOpen, setCreateTagOpen] = useState(false);
 
   const selectedSubject = Form.useWatch("subjectId", form);
   const selectedTopic = Form.useWatch("topicId", form);
@@ -91,9 +101,12 @@ export default function BulkUploadFormPage() {
   useEffect(() => {
     setFormValue(form, "tagIds", undefined);
     setTags([]);
+    setTagsLoading(false);
 
     if (!selectedSubject || !selectedTopic) return;
 
+    // Set by the cleanup, so a slow response for an earlier chapter is dropped.
+    let stale = false;
     const fetchTags = async () => {
       setTagsLoading(true);
       try {
@@ -101,6 +114,7 @@ export default function BulkUploadFormPage() {
           subjectId: selectedSubject,
           topicId: selectedTopic,
         });
+        if (stale) return;
         setTags(
           tags.map((tag) => ({
             _id: tag.id,
@@ -108,13 +122,29 @@ export default function BulkUploadFormPage() {
           }))
         );
       } catch {
-        message.error("Failed to fetch tags");
+        if (!stale) message.error("Failed to fetch tags");
       } finally {
-        setTagsLoading(false);
+        if (!stale) setTagsLoading(false);
       }
     };
     fetchTags();
+    return () => {
+      stale = true;
+    };
   }, [selectedSubject, selectedTopic, form]);
+
+  const handleTagCreated = (tag: Tag) => {
+    setTags((current) =>
+      [...current, { _id: tag.id, name: tag.name }].sort((a, b) =>
+        a.name.localeCompare(b.name)
+      )
+    );
+    const selected: string[] = form.getFieldValue("tagIds") ?? [];
+    setFormValue(form, "tagIds", [...selected, tag.id]);
+  };
+
+  const subjectOption = subjects.find((s) => s._id === selectedSubject);
+  const topicOption = topics.find((t) => t._id === selectedTopic);
 
   const handleSubmit = async () => {
     try {
@@ -260,13 +290,41 @@ export default function BulkUploadFormPage() {
             />
           </Form.Item>
 
-          <Form.Item name="tagIds" label="Tags (optional)">
+          <Form.Item
+            name="tagIds"
+            label="Tags (optional)"
+            getValueFromEvent={(ids: string[]) =>
+              ids.filter((id) => id !== CREATE_TAG_OPTION)
+            }
+          >
             <Select
               mode="multiple"
               placeholder="Select tags"
               disabled={!selectedSubject || !selectedTopic}
               loading={tagsLoading}
-              options={tags.map((t) => ({ value: t._id, label: t.name }))}
+              open={tagsOpen}
+              onOpenChange={setTagsOpen}
+              onSelect={(value: string) => {
+                if (value !== CREATE_TAG_OPTION) return;
+                setTagsOpen(false);
+                setCreateTagOpen(true);
+              }}
+              filterOption={(input, option) =>
+                option?.value === CREATE_TAG_OPTION ||
+                filterSelectOption(input, option)
+              }
+              options={[
+                ...tags.map((t) => ({ value: t._id, label: t.name })),
+                {
+                  value: CREATE_TAG_OPTION,
+                  label: (
+                    <span className="font-semibold">
+                      <PlusOutlined aria-hidden="true" /> Create New
+                    </span>
+                  ),
+                  disabled: tagsLoading,
+                },
+              ]}
               allowClear
             />
           </Form.Item>
@@ -313,6 +371,17 @@ export default function BulkUploadFormPage() {
           </Form.Item>
         </Form>
       </Card>
+
+      {/* Outside the upload form so creating a tag never submits the upload. */}
+      {subjectOption && topicOption ? (
+        <CreateTagModal
+          open={createTagOpen}
+          subject={{ id: subjectOption._id, name: subjectOption.name }}
+          chapter={{ id: topicOption._id, name: topicOption.name }}
+          onClose={() => setCreateTagOpen(false)}
+          onCreated={handleTagCreated}
+        />
+      ) : null}
     </div>
     </EditPageShell>
   );

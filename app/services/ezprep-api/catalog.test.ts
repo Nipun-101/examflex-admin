@@ -211,7 +211,7 @@ describe("catalogApi subjects, topics, and tags", () => {
       pagination: { totalPages: 1, total: 1, page: 1, limit: 100 },
     });
 
-    await catalogApi.listTags({ subjectId: "s1" });
+    await catalogApi.listTags({ subjectId: "s1", sortBy: "updatedAt" });
     const all = await catalogApi.listAllTags({ topicId: "t1" });
     await catalogApi.getTag("tag-1");
     await catalogApi.createTag({
@@ -225,7 +225,7 @@ describe("catalogApi subjects, topics, and tags", () => {
 
     expect(all).toEqual([{ id: "tag-1" }]);
     expect(get).toHaveBeenCalledWith("/v1/tags", {
-      searchParams: { subjectId: "s1" },
+      searchParams: { subjectId: "s1", sortBy: "updatedAt" },
     });
     expect(post).toHaveBeenCalledWith("/v1/tags", {
       name: "PYQ",
