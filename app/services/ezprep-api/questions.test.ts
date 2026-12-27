@@ -43,6 +43,13 @@ describe("questionsApi", () => {
     expect(get).toHaveBeenCalledWith("/v1/questions/q1");
   });
 
+  it("passes the tag filter through to the list endpoint", async () => {
+    await questionsApi.list({ topicId: "t1", tagId: "g1" });
+    expect(get).toHaveBeenCalledWith("/v1/questions", {
+      searchParams: { topicId: "t1", tagId: "g1" },
+    });
+  });
+
   it("creates with empty fields omitted and updates with undefined omitted", async () => {
     await questionsApi.create(payload);
     await questionsApi.update("q1", { ...payload, topic: undefined as never });

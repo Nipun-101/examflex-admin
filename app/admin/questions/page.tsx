@@ -72,12 +72,14 @@ function QuestionsPageContent() {
   const [subjects, setSubjects] = useState<{ _id: string; name: string }[]>([]);
   const [exams, setExams] = useState<{ _id: string; name: string }[]>([]);
   const [topics, setTopics] = useState<{ _id: string; name: string }[]>([]);
+  const [tags, setTags] = useState<{ _id: string; name: string }[]>([]);
 
   const page = parsePositiveInt(searchParams?.get("page") ?? null, 1);
   const pageSize = parsePositiveInt(searchParams?.get("limit") ?? null, 10);
   const selectedSubject = searchParams?.get("subjectId") ?? null;
   const selectedExam = searchParams?.get("examId") ?? null;
   const selectedTopic = searchParams?.get("topicId") ?? null;
+  const selectedTag = searchParams?.get("tagId") ?? null;
   const selectedSearch = searchParams?.get("search") ?? "";
   const [searchInput, setSearchInput] = useState(selectedSearch);
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,6 +150,16 @@ function QuestionsPageContent() {
     }
   };
 
+  const fetchTagsByTopic = async (topicId: string) => {
+    try {
+      const list = await catalogApi.listAllTags({ topicId });
+      setTags(list.map((tag) => ({ _id: tag.id, name: tag.name })));
+    } catch (error) {
+      message.error(formatEzPrepError(error, "Failed to fetch tags"));
+      setTags([]);
+    }
+  };
+
   const fetchQuestions = async () => {
     setLoading(true);
     try {
@@ -157,6 +169,7 @@ function QuestionsPageContent() {
         subjectId: selectedSubject || undefined,
         examId: selectedExam || undefined,
         topicId: selectedTopic || undefined,
+        tagId: selectedTopic && selectedTag ? selectedTag : undefined,
         search: selectedSearch.trim() || undefined,
       });
       setQuestions(data.data || []);
@@ -193,6 +206,13 @@ function QuestionsPageContent() {
   }, [selectedSubject]);
 
   useEffect(() => {
+    setTags([]);
+    if (selectedTopic) {
+      void fetchTagsByTopic(selectedTopic);
+    }
+  }, [selectedTopic]);
+
+  useEffect(() => {
     void fetchQuestions();
   }, [
     page,
@@ -200,6 +220,7 @@ function QuestionsPageContent() {
     selectedSubject,
     selectedExam,
     selectedTopic,
+    selectedTag,
     selectedSearch,
   ]);
 
@@ -343,7 +364,7 @@ function QuestionsPageContent() {
   ];
 
   const hasFilters = Boolean(
-    selectedExam || selectedSubject || selectedTopic || selectedSearch.trim()
+    selectedExam || selectedSubject || selectedTopic || selectedTag || selectedSearch.trim()
   );
   const selectionNote =
     selectedCount > 0 && !canCreateSprint
@@ -361,7 +382,7 @@ function QuestionsPageContent() {
       />
 
       <ListCard>
-        <ListToolbar className="xl:grid-cols-[1.3fr_1fr_1fr_1fr]">
+        <ListToolbar className="xl:grid-cols-[1.2fr_repeat(4,minmax(0,1fr))]">
           <ListSearch
             placeholder="Search question text"
             value={searchInput}
@@ -380,7 +401,7 @@ function QuestionsPageContent() {
             placeholder="Filter by subject"
             allowClear
             value={selectedSubject}
-            onChange={(value) => updateQuery({ subjectId: value, topicId: null, page: 1 })}
+            onChange={(value) => updateQuery({ subjectId: value, topicId: null, tagId: null, page: 1 })}
             options={subjects.map((subject) => ({ value: subject._id, label: subject.name }))}
           />
           <DependentFilter
@@ -389,8 +410,17 @@ function QuestionsPageContent() {
             placeholder={ChapterUi.filterPlaceholder}
             allowClear
             value={selectedTopic}
-            onChange={(value) => updateQuery({ topicId: value, page: 1 })}
+            onChange={(value) => updateQuery({ topicId: value, tagId: null, page: 1 })}
             options={topics.map((topic) => ({ value: topic._id, label: topic.name }))}
+          />
+          <DependentFilter
+            enabled={Boolean(selectedTopic)}
+            hint={`Pick a ${ChapterUi.singular.toLowerCase()} first`}
+            placeholder="Filter by tag"
+            allowClear
+            value={selectedTopic ? selectedTag : null}
+            onChange={(value) => updateQuery({ tagId: value, page: 1 })}
+            options={tags.map((tag) => ({ value: tag._id, label: tag.name }))}
           />
         </ListToolbar>
 

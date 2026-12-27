@@ -122,6 +122,7 @@ export const questionsApi = {
     subjectId?: string;
     topicId?: string;
     examId?: string;
+    tagId?: string;
     search?: string;
   }) {
     return ezPrepApiClient.get<ApiListResponse<Question>>("/v1/questions", {
