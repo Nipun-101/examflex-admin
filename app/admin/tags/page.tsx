@@ -1,14 +1,21 @@
 "use client";
 
 import { Button, Card, Form, Input, Table, Typography, message } from "antd";
-import { ConsolePageShell } from "../_components/console-list";
+import {
+  ConsolePageShell,
+  DependentFilter,
+  FilterSelect,
+  ListToolbar,
+} from "../_components/console-list";
 import { Select } from "@/app/components/SearchableSelect";
 import { PlusOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Breakpoint } from "antd/es/_util/responsiveObserver";
 import { showConfirmModal } from "@/components/ConfirmModal";
 import { setFormValue } from "@/app/lib/form-store";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PageLoader } from "@/app/components/PageLoader";
+import { tagsEditHref } from "./tags-list-href";
 import {
   catalogApi,
   formatEzPrepError,
@@ -27,20 +34,56 @@ interface SubjectOption {
   topics: NamedRef[];
 }
 
-export default function TagsPage() {
+const DEFAULT_PAGE_SIZE = 10;
+
+function parsePositiveInt(value: string | null, fallback: number) {
+  const parsed = Number.parseInt(value || "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function TagsPageContent() {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [tableLoading, setTableLoading] = useState(true);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-  });
+  const [total, setTotal] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const latestRequest = useRef(0);
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [topics, setTopics] = useState<{ value: string; label: string }[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const page = parsePositiveInt(searchParams?.get("page") ?? null, 1);
+  const pageSize = parsePositiveInt(
+    searchParams?.get("limit") ?? null,
+    DEFAULT_PAGE_SIZE
+  );
+  const filterSubject = searchParams?.get("subjectId") || null;
+  // A chapter only applies under its subject, so ignore a stray topicId.
+  const filterTopic = filterSubject
+    ? searchParams?.get("topicId") || null
+    : null;
+  const filterTopics =
+    subjects.find((subject) => subject.value === filterSubject)?.topics ?? [];
+
+  const updateQuery = (
+    updates: Record<string, string | number | null | undefined>
+  ) => {
+    const next = new URLSearchParams(searchParams?.toString());
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value == null || value === "") {
+        next.delete(key);
+      } else {
+        next.set(key, String(value));
+      }
+    });
+    const query = next.toString();
+    if (!pathname) return;
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
 
   const subjectName = (value: Tag["subject"]) => {
     const id = refId(value);
@@ -89,7 +132,9 @@ export default function TagsPage() {
           <Button
             type="link"
             size="small"
-            onClick={() => router.push(`/admin/tags/${record.id}`)}
+            onClick={() =>
+              router.push(tagsEditHref(record.id, searchParams))
+            }
           >
             Edit
           </Button>
@@ -107,21 +152,30 @@ export default function TagsPage() {
   ];
 
   const fetchTags = async () => {
+    const requestId = ++latestRequest.current;
     setTableLoading(true);
     try {
       const data = await catalogApi.listTags({
-        page: pagination.current,
-        limit: pagination.pageSize,
+        page,
+        limit: pageSize,
+        subjectId: filterSubject || undefined,
+        topicId: filterTopic || undefined,
+        sortBy: "updatedAt",
       });
-      setTags(data.data || []);
-      setPagination((prev) => ({
-        ...prev,
-        total: data.pagination?.total ?? 0,
-      }));
+      if (requestId !== latestRequest.current) return;
+      const rows = data.data || [];
+      const totalPages = data.pagination?.totalPages ?? 0;
+      setTags(rows);
+      setTotal(data.pagination?.total ?? 0);
+      // Deleting the last tag on a page would otherwise leave it empty.
+      if (rows.length === 0 && totalPages > 0 && page > totalPages) {
+        updateQuery({ page: totalPages });
+      }
     } catch (error) {
+      if (requestId !== latestRequest.current) return;
       message.error(formatEzPrepError(error, "Failed to fetch tags"));
     } finally {
-      setTableLoading(false);
+      if (requestId === latestRequest.current) setTableLoading(false);
     }
   };
 
@@ -151,8 +205,10 @@ export default function TagsPage() {
   };
 
   useEffect(() => {
-    fetchTags();
-  }, [pagination.current, pagination.pageSize]);
+    void fetchTags();
+  }, [page, pageSize, filterSubject, filterTopic, reloadKey]);
+
+  const reloadTags = () => setReloadKey((key) => key + 1);
 
   useEffect(() => {
     fetchSubjects();
@@ -177,7 +233,12 @@ export default function TagsPage() {
       form.resetFields();
       setSelectedSubject(null);
       setTopics([]);
-      fetchTags();
+      // The new tag is the most recently updated, so it is on the first page.
+      if (page > 1) {
+        updateQuery({ page: null });
+      } else {
+        reloadTags();
+      }
     } catch (error) {
       message.error(formatEzPrepError(error, "Failed to create tag"));
     } finally {
@@ -195,7 +256,7 @@ export default function TagsPage() {
         try {
           await catalogApi.deleteTag(id);
           message.success("Tag deleted successfully");
-          fetchTags();
+          reloadTags();
         } catch (error) {
           message.error(formatEzPrepError(error, "Failed to delete tag"));
         } finally {
@@ -296,6 +357,33 @@ export default function TagsPage() {
         }
         className="shadow-sm"
       >
+        <div className="-mx-4 -mt-4 sm:-mx-5 sm:-mt-5">
+          <ListToolbar>
+            <FilterSelect
+              aria-label="Filter by subject"
+              placeholder="Filter by subject"
+              allowClear
+              value={filterSubject}
+              onChange={(value) =>
+                updateQuery({ subjectId: value, topicId: null, page: null })
+              }
+              options={subjects.map(({ value, label }) => ({ value, label }))}
+            />
+            <DependentFilter
+              enabled={Boolean(filterSubject)}
+              hint="Pick a subject first"
+              aria-label={ChapterUi.filterPlaceholder}
+              placeholder={ChapterUi.filterPlaceholder}
+              allowClear
+              value={filterTopic}
+              onChange={(value) => updateQuery({ topicId: value, page: null })}
+              options={filterTopics.map((topic) => ({
+                value: topic.id,
+                label: topic.name,
+              }))}
+            />
+          </ListToolbar>
+        </div>
         <Table
           columns={columns}
           dataSource={tags}
@@ -303,20 +391,29 @@ export default function TagsPage() {
           scroll={{ x: true }}
           rowKey="id"
           pagination={{
-            ...pagination,
+            current: page,
+            pageSize,
+            total,
             position: ["bottomCenter"],
             showSizeChanger: true,
             showTotal: (total) => `Total ${total} tags`,
-            onChange: (page, pageSize) => {
-              setPagination((prev) => ({
-                ...prev,
-                current: page,
-                pageSize: pageSize || 10,
-              }));
+            onChange: (nextPage, nextSize) => {
+              updateQuery({
+                page: nextPage > 1 ? nextPage : null,
+                limit: nextSize === DEFAULT_PAGE_SIZE ? null : nextSize,
+              });
             },
           }}
         />
       </Card>
     </ConsolePageShell>
+  );
+}
+
+export default function TagsPage() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <TagsPageContent />
+    </Suspense>
   );
 }

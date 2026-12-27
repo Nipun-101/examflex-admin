@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Subject, Tag } from "@/app/services/ezprep-api";
 import EditTagPage from "./page";
 
-const { push, replace, refresh } = vi.hoisted(() => ({
+const { push, replace, refresh, url } = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   refresh: vi.fn(),
+  url: { query: "" },
 }));
 
 vi.mock("@/app/services/ezprep-api", async () => {
@@ -41,6 +42,7 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace, refresh }),
+  useSearchParams: () => new URLSearchParams(url.query),
 }));
 
 vi.mock("@/components/ConfirmModal", () => ({
@@ -110,6 +112,7 @@ describe("EditTagPage", { timeout: 15000 }, () => {
     getTag.mockReset();
     updateTag.mockReset();
     push.mockReset();
+    url.query = "";
     listSubjects.mockResolvedValue({
       message: "ok",
       data: [
@@ -245,5 +248,23 @@ describe("EditTagPage", { timeout: 15000 }, () => {
 
     expect(push).toHaveBeenCalledWith("/admin/tags");
     expect(updateTag).not.toHaveBeenCalled();
+  });
+
+  it("returns to the filtered list after saving or cancelling", async () => {
+    url.query = "page=2&subjectId=sub-1";
+    getTag.mockResolvedValue({ message: "ok", data: makeTag() });
+    updateTag.mockResolvedValue({ message: "ok", data: makeTag() });
+
+    renderPage();
+    await screen.findByDisplayValue("Easy", {}, { timeout: 10000 });
+    for (const name of [/cancel/i, /back to tags/i, /update tag/i]) {
+      push.mockClear();
+      fireEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith(
+          "/admin/tags?page=2&subjectId=sub-1"
+        )
+      );
+    }
   });
 });

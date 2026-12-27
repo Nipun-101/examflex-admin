@@ -399,6 +399,8 @@ export const catalogApi = {
     limit?: number;
     subjectId?: string;
     topicId?: string;
+    /** Defaults to name on the API. */
+    sortBy?: "name" | "updatedAt";
   }) {
     return ezPrepApiClient.get<ApiListResponse<Tag>>("/v1/tags", {
       searchParams,

@@ -3,8 +3,8 @@
 import { Button, Card, Form, Input, message } from "antd";
 import { ConsolePageShell } from "@/app/admin/_components/console-list";
 import { Select } from "@/app/components/SearchableSelect";
-import { use, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, use, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   catalogApi,
   formatEzPrepError,
@@ -12,7 +12,8 @@ import {
   type NamedRef,
   type Subject,
 } from "@/app/services/ezprep-api";
-import { EditPageShell } from "@/app/components/PageLoader";
+import { EditPageShell, PageLoader } from "@/app/components/PageLoader";
+import { tagsListHref } from "../tags-list-href";
 import { setFormValue } from "@/app/lib/form-store";
 import { ChapterUi } from "@/app/lib/chapter-ui";
 
@@ -23,7 +24,7 @@ interface SubjectOption {
   topics: NamedRef[];
 }
 
-export default function EditTagPage(props: { params: Promise<{ id: string }> }) {
+function EditTagContent(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -32,6 +33,8 @@ export default function EditTagPage(props: { params: Promise<{ id: string }> }) 
   const [topics, setTopics] = useState<{ value: string; label: string }[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const listHref = tagsListHref(searchParams);
 
   const fetchSubjects = async (): Promise<SubjectOption[]> => {
     const data = await catalogApi.listSubjects();
@@ -99,7 +102,7 @@ export default function EditTagPage(props: { params: Promise<{ id: string }> }) 
     try {
       await catalogApi.updateTag(params.id, values);
       message.success("Tag updated successfully");
-      router.push("/admin/tags");
+      router.push(listHref);
     } catch (error) {
       message.error(formatEzPrepError(error, "Failed to update tag"));
     } finally {
@@ -112,7 +115,7 @@ export default function EditTagPage(props: { params: Promise<{ id: string }> }) 
     <ConsolePageShell
       eyebrow="Catalog"
       title="Edit Tag"
-      back={{ label: "Back to Tags", onClick: () => router.push("/admin/tags") }}
+      back={{ label: "Back to Tags", onClick: () => router.push(listHref) }}
     >
       <Card
         title="Details"
@@ -189,7 +192,7 @@ export default function EditTagPage(props: { params: Promise<{ id: string }> }) 
             <Button
               className="ml-2"
               size="large"
-              onClick={() => router.push("/admin/tags")}
+              onClick={() => router.push(listHref)}
             >
               Cancel
             </Button>
@@ -198,5 +201,13 @@ export default function EditTagPage(props: { params: Promise<{ id: string }> }) 
       </Card>
     </ConsolePageShell>
     </EditPageShell>
+  );
+}
+
+export default function EditTagPage(props: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <EditTagContent {...props} />
+    </Suspense>
   );
 }
