@@ -50,6 +50,14 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled();
   });
 
+  it("links the brand back to the landing page", () => {
+    render(<LoginPage />);
+
+    expect(
+      screen.getByRole("link", { name: "ExamFlex Admin home" })
+    ).toHaveAttribute("href", "/");
+  });
+
   it("replaces to the default admin path after a successful login", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
