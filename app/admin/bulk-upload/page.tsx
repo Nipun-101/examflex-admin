@@ -75,6 +75,17 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatUploadedOn(value?: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function isUuidLike(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     value
@@ -475,6 +486,19 @@ export default function BulkUploadPage() {
       ),
     },
     {
+      title: <ColumnTitle>Uploaded On</ColumnTitle>,
+      key: "createdAt",
+      width: 128,
+      render: (_: unknown, record: BulkUpload) => {
+        const uploadedOn = formatUploadedOn(record.createdAt);
+        return uploadedOn ? (
+          <span className="whitespace-nowrap text-[13px] text-console-muted">{uploadedOn}</span>
+        ) : (
+          <EmptyCell />
+        );
+      },
+    },
+    {
       title: <ColumnTitle>Status</ColumnTitle>,
       key: "status",
       width: "14%",
@@ -564,8 +588,8 @@ export default function BulkUploadPage() {
           dataSource={uploads}
           rowKey="id"
           loading={loading}
-          // Actions are fixed (148px), the rest share 57%; the file column gets what is left.
-          scroll={{ x: 900 }}
+          // Date and actions are fixed (276px), the rest share 57%; the file column gets what is left.
+          scroll={{ x: 1040 }}
           empty={
             <TableEmptyState
               icon={FileUp}

@@ -266,4 +266,16 @@ describe("BulkUploadPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Parse PDF" }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());
   });
+
+  it("shows the upload date without a time", async () => {
+    await renderReady([makeUpload({ createdAt: "2026-08-15T12:00:00.000Z" })]);
+    expect(screen.getByRole("columnheader", { name: "Uploaded On" })).toBeInTheDocument();
+    expect(await screen.findByText("15 Aug 2026")).toBeInTheDocument();
+  });
+
+  it.each(["", "not-a-date"])("shows a dash for the upload date %j", async (createdAt) => {
+    await renderReady([makeUpload({ createdAt })]);
+    expect(await screen.findByText("polity.pdf")).toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(1);
+  });
 });

@@ -52,6 +52,7 @@ function makeItem(overrides: Partial<FailedQuestion> = {}): FailedQuestion {
   return {
     id: "fq-1",
     uploadId: "up-1",
+    uploadFilename: "polity-2024.pdf",
     questionNumber: 4,
     failureStage: "validation",
     failureMessage: "Correct answer is missing",
@@ -168,7 +169,10 @@ describe("FailedQuestionsPage", () => {
     expect(screen.getByText("Validation")).toBeInTheDocument();
     expect(screen.getByText("Correct answer is missing")).toBeInTheDocument();
     expect(screen.getByText("Polity")).toBeInTheDocument();
-    expect(screen.getByText("Medium")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "File" })).toBeInTheDocument();
+    expect(screen.getByText("polity-2024.pdf")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Difficulty" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Medium")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Fix" })).toHaveAttribute(
       "href",
       "/admin/failed-questions/fq-1"
@@ -218,6 +222,12 @@ describe("FailedQuestionsPage", () => {
     await renderReady();
     fireEvent.click(screen.getByRole("button", { name: "Delete failed question" }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());
+  });
+
+  it("shows a dash when the upload file name is missing", async () => {
+    await renderReady([makeItem({ uploadFilename: undefined })]);
+    expect(await screen.findByText("Correct answer is missing")).toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(1);
   });
 
   it("renders dashes when the draft is missing optional fields", async () => {
