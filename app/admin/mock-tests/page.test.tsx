@@ -33,6 +33,7 @@ vi.mock("@/app/services/ezprep-api", async () => {
       listAllExams: vi.fn(),
       getSubject: vi.fn(),
       getExam: vi.fn(),
+      listAllTags: vi.fn(),
     },
   };
 });
@@ -55,6 +56,7 @@ const listSubjects = vi.mocked(catalogApi.listSubjects);
 const listAllExams = vi.mocked(catalogApi.listAllExams);
 const getSubject = vi.mocked(catalogApi.getSubject);
 const getExam = vi.mocked(catalogApi.getExam);
+const listAllTags = vi.mocked(catalogApi.listAllTags);
 
 function examRecord(
   id: string,
@@ -166,6 +168,8 @@ describe("MockTestsPage", () => {
     listAllExams.mockReset();
     getSubject.mockReset();
     getExam.mockReset();
+    listAllTags.mockReset();
+    listAllTags.mockResolvedValue([]);
     push.mockReset();
     listDrafts.mockResolvedValue({
       message: "ok",
@@ -272,6 +276,133 @@ describe("MockTestsPage", () => {
     await waitUntilEnabled("Chapter");
     await chooseOption("Chapter", "Ancient");
     expect(getSubject).toHaveBeenCalledWith("sub-2");
+  });
+
+  async function pickUpToChapter() {
+    await chooseOption("Total Questions", "10 Questions");
+    await chooseOption("Duration (Minutes)", "15 Minutes");
+    await chooseOption("Exam", "UPSC");
+    await waitUntilEnabled("Subject");
+    await chooseOption("Subject", "Polity");
+    await waitUntilEnabled("Chapter");
+  }
+
+  it("keeps Tags disabled until a chapter is chosen, then loads that chapter's tags", async () => {
+    listAllTags.mockResolvedValue([
+      { id: "g1", name: "Basics" },
+      { id: "g2", name: "Case law" },
+    ] as never);
+    await renderReady();
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
+    expect(screen.getByText("Select a chapter first")).toBeInTheDocument();
+
+    await pickUpToChapter();
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
+    expect(listAllTags).not.toHaveBeenCalled();
+
+    await chooseOption("Chapter", "Parliament");
+    await waitFor(() => expect(listAllTags).toHaveBeenCalledWith({ topicId: "top-1" }));
+    await waitUntilEnabled("Tags (optional)");
+    expect(screen.getByText("All tags")).toBeInTheDocument();
+  });
+
+  it("sends the selected tagIds when creating a draft", async () => {
+    listAllTags.mockResolvedValue([
+      { id: "g1", name: "Basics" },
+      { id: "g2", name: "Case law" },
+    ] as never);
+    createDraft.mockResolvedValue({ message: "ok", data: { id: "draft-1" } as never });
+    await renderReady();
+    await pickUpToChapter();
+    await chooseOption("Chapter", "Parliament");
+    await waitUntilEnabled("Tags (optional)");
+    await chooseOption("Tags (optional)", "Basics");
+    await chooseOption("Tags (optional)", "Case law");
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+
+    await waitFor(() => expect(createDraft).toHaveBeenCalled());
+    expect(createDraft.mock.calls[0][0].tagIds).toEqual(["g1", "g2"]);
+  });
+
+  it("omits tagIds when no tag is selected", async () => {
+    listAllTags.mockResolvedValue([{ id: "g1", name: "Basics" }] as never);
+    createDraft.mockResolvedValue({ message: "ok", data: { id: "draft-1" } as never });
+    await renderReady();
+    await pickUpToChapter();
+    await chooseOption("Chapter", "Parliament");
+    await waitUntilEnabled("Tags (optional)");
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+
+    await waitFor(() => expect(createDraft).toHaveBeenCalled());
+    expect(createDraft.mock.calls[0][0].tagIds).toBeUndefined();
+  });
+
+  it("explains when the chapter has no tags", async () => {
+    await renderReady();
+    await pickUpToChapter();
+    await chooseOption("Chapter", "Parliament");
+    expect(await screen.findByText("No tags for this chapter")).toBeInTheDocument();
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
+  });
+
+  it("resets tags when the subject or exam changes", async () => {
+    listAllTags.mockResolvedValue([{ id: "g1", name: "Basics" }] as never);
+    list.mockResolvedValue({
+      message: "ok",
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+    });
+    listAllExams.mockResolvedValue([examRecord("ex-1", "UPSC"), examRecord("ex-2", "SSC")]);
+    getExam.mockImplementation(async (id: string) => ({
+      message: "ok",
+      data:
+        id === "ex-2"
+          ? examRecord("ex-2", "SSC", [{ subject: "sub-3", name: "Maths" }])
+          : examRecord("ex-1", "UPSC", [
+              { subject: "sub-1", name: "Polity" },
+              { subject: "sub-2", name: "History" },
+            ]),
+    }));
+    getSubject.mockImplementation(async (id: string) => ({
+      message: "ok",
+      data: {
+        id,
+        name: id,
+        topics: [{ id: `top-${id}`, name: `Chapter of ${id}` }],
+      },
+    }));
+    render(<MockTestsPage />);
+    await screen.findByText("Create New Chapter Wise Test");
+
+    await chooseOption("Exam", "UPSC");
+    await waitUntilEnabled("Subject");
+    await chooseOption("Subject", "Polity");
+    await waitUntilEnabled("Chapter");
+    await chooseOption("Chapter", "Chapter of sub-1");
+    await waitUntilEnabled("Tags (optional)");
+    await chooseOption("Tags (optional)", "Basics");
+    expect(listAllTags).toHaveBeenLastCalledWith({ topicId: "top-sub-1" });
+
+    await chooseOption("Subject", "History");
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
+    expect(
+      document.querySelector(".ant-select-selection-item-content")
+    ).not.toBeInTheDocument();
+
+    await waitUntilEnabled("Chapter");
+    await chooseOption("Chapter", "Chapter of sub-2");
+    await waitUntilEnabled("Tags (optional)");
+    await chooseOption("Exam", "SSC");
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
+  });
+
+  it("reports a tag fetch failure", async () => {
+    listAllTags.mockRejectedValue(new Error("boom"));
+    await renderReady();
+    await pickUpToChapter();
+    await chooseOption("Chapter", "Parliament");
+    await waitFor(() => expect(message.error).toHaveBeenCalled());
+    expect(selectIn("Tags (optional)").className).toContain("ant-select-disabled");
   });
 
   it("saves a new draft as entitled when the switch is on", async () => {

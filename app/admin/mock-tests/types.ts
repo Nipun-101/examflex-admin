@@ -108,6 +108,8 @@ export interface CreateTopicWiseDraftPayload {
   subject?: string;
   /** Required on the sampled path; inferred from questionIds on the hand-picked path. */
   topic?: string;
+  /** Optional: sample only questions carrying at least one of these tags. */
+  tagIds?: string[];
   difficultyDistribution?: TopicWiseDifficultyDistribution;
   questionIds?: string[];
   title?: string;

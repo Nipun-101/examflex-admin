@@ -57,6 +57,9 @@ export default function MockTestsPage() {
   const [subjectsLoading, setSubjectsLoading] = useState(false);
   const [topics, setTopics] = useState<{ value: string; label: string }[]>([]);
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const [tags, setTags] = useState<{ value: string; label: string }[]>([]);
+  const [tagsLoading, setTagsLoading] = useState(false);
+  const tagsRequest = useRef(0);
   const subjectsRequest = useRef(0);
   const [exams, setExams] = useState<{ value: string; label: string }[]>([]);
   const [listExamId, setListExamId] = useState<string>();
@@ -241,9 +244,38 @@ export default function MockTestsPage() {
     }
   };
 
+  const clearTags = () => {
+    tagsRequest.current += 1;
+    setFormValue(form, "tagIds", undefined);
+    setTags([]);
+    setTagsLoading(false);
+  };
+
+  const fetchTagsByTopic = async (topicId: string) => {
+    const requestId = ++tagsRequest.current;
+    setTagsLoading(true);
+    try {
+      const list = await catalogApi.listAllTags({ topicId });
+      if (requestId !== tagsRequest.current) return;
+      setTags(list.map((tag) => ({ value: tag.id, label: tag.name })));
+    } catch (error) {
+      if (requestId !== tagsRequest.current) return;
+      setTags([]);
+      message.error(formatEzPrepError(error, "Failed to fetch tags"));
+    } finally {
+      if (requestId === tagsRequest.current) setTagsLoading(false);
+    }
+  };
+
+  const handleTopicChange = (topicId?: string) => {
+    clearTags();
+    if (topicId) void fetchTagsByTopic(topicId);
+  };
+
   const handleExamChange = (examId?: string) => {
     setFormValue(form, "subject", undefined);
     setFormValue(form, "topic", undefined);
+    clearTags();
     setTopics([]);
     setSubjects([]);
     if (!examId) {
@@ -256,6 +288,7 @@ export default function MockTestsPage() {
 
   const handleSubjectChange = (subjectId?: string) => {
     setFormValue(form, "topic", undefined);
+    clearTags();
     setTopics([]);
     if (subjectId) {
       fetchTopicsBySubject(subjectId);
@@ -342,6 +375,7 @@ export default function MockTestsPage() {
 
   const selectedExam = Form.useWatch("exam", form);
   const selectedSubject = Form.useWatch("subject", form);
+  const selectedTopic = Form.useWatch("topic", form);
 
   const handleSubmit = async (values: any) => {
     if (!isDifficultyValid) {
@@ -352,6 +386,7 @@ export default function MockTestsPage() {
     try {
       const payload = {
         ...values,
+        tagIds: values.tagIds?.length ? values.tagIds : undefined,
         difficultyDistribution: difficulty,
       };
       const response = await topicWiseDraftsApi.createDraft(payload);
@@ -498,6 +533,35 @@ export default function MockTestsPage() {
                   options={topics}
                   disabled={!selectedSubject || topicsLoading || topics.length === 0}
                   loading={topicsLoading}
+                  onChange={handleTopicChange}
+                />
+              </Form.Item>
+
+              <Form.Item
+                label="Tags (optional)"
+                name="tagIds"
+                extra={
+                  selectedTopic && !tagsLoading && tags.length === 0
+                    ? `No tags for this ${ChapterUi.singular.toLowerCase()}`
+                    : "Only questions with any of the selected tags are used"
+                }
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  maxTagCount="responsive"
+                  placeholder={
+                    !selectedTopic
+                      ? `Select a ${ChapterUi.singular.toLowerCase()} first`
+                      : tagsLoading
+                        ? "Loading tags"
+                        : "All tags"
+                  }
+                  options={tags}
+                  disabled={!selectedTopic || tagsLoading || tags.length === 0}
+                  loading={tagsLoading}
                 />
               </Form.Item>
             </div>
