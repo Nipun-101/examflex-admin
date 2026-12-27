@@ -13,6 +13,8 @@ import {
   message,
 } from "antd";
 import { ConsolePageShell } from "../_components/console-list";
+import { PaperStatusTag } from "../_components/PaperStatusTag";
+import { PublishedPaperActions } from "../_components/PublishedPaperActions";
 import { Select } from "@/app/components/SearchableSelect";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
 import { Breakpoint } from "antd/es/_util/responsiveObserver";
@@ -390,6 +392,15 @@ export default function FullMockTestsPage() {
     },
   ];
 
+  const handleDeleted = () => {
+    // Deleting the only row of a later page steps back one page.
+    if (published.length === 1 && publishedPagination.current > 1) {
+      setPublishedPagination((prev) => ({ ...prev, current: prev.current - 1 }));
+    } else {
+      void fetchPublished();
+    }
+  };
+
   const publishedColumns = [
     {
       title: "Test Title",
@@ -440,23 +451,20 @@ export default function FullMockTestsPage() {
       dataIndex: "isActive",
       key: "isActive",
       responsive: ["lg", "xl", "xxl"] as Breakpoint[],
-      render: (isActive: boolean) => (
-        <Tag color={isActive ? "green" : "red"}>
-          {isActive ? "Active" : "Inactive"}
-        </Tag>
+      render: (isActive: boolean, record: FullMockTestListItem) => (
+        <PaperStatusTag isActive={isActive} isArchived={record.isArchived} />
       ),
     },
     {
       title: "Actions",
       key: "actions",
       render: (record: FullMockTestListItem) => (
-        <Button
-          type="link"
-          size="small"
-          onClick={() => router.push(`/admin/full-mock-tests/${record.id}`)}
-        >
-          View
-        </Button>
+        <PublishedPaperActions
+          paper={record}
+          onView={() => router.push(`/admin/full-mock-tests/${record.id}`)}
+          onChanged={() => void fetchPublished()}
+          onDeleted={handleDeleted}
+        />
       ),
     },
   ];
@@ -594,6 +602,7 @@ export default function FullMockTestsPage() {
             columns={publishedColumns}
             dataSource={published}
             rowKey="id"
+            scroll={{ x: true }}
             loading={publishedLoading}
             locale={{
               emptyText: publishedExamId

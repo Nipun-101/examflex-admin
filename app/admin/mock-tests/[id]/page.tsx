@@ -122,7 +122,7 @@ export default function MockTestDetailPage(props: {
       title={mockTest.title || "Mock Test Details"}
       back={{ label: `Back to ${ChapterUi.navPapers}`, onClick: () => router.push("/admin/mock-tests") }}
       badge={
-        mockTest.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>
+        mockTest.isArchived ? <Pill tone="amber">Archived</Pill> : mockTest.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="red">Inactive</Pill>
       }
     >
       <DetailSection title="Test details" icon={ClipboardList} tone="green">

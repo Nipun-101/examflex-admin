@@ -19,7 +19,6 @@ import {
   ClampText,
   ColumnTitle,
   DependentFilter,
-  DifficultyPill,
   EmptyCell,
   FilterSelect,
   IconActionButton,
@@ -251,7 +250,7 @@ export default function FailedQuestionsPage() {
     {
       title: <ColumnTitle>Failure</ColumnTitle>,
       key: "failure",
-      width: "24%",
+      width: "20%",
       render: (_: unknown, record: FailedQuestion) => (
         <div className="min-w-0">
           <Pill tone={STAGE_TONE[record.failureStage?.toLowerCase()] ?? "neutral"}>
@@ -267,17 +266,23 @@ export default function FailedQuestionsPage() {
       ),
     },
     {
-      title: <ColumnTitle>Difficulty</ColumnTitle>,
-      key: "difficultyLevel",
-      width: 108,
-      render: (_: unknown, record: FailedQuestion) => (
-        <DifficultyPill level={(record.question || record.questionDraft)?.difficultyLevel} />
-      ),
+      title: <ColumnTitle>File</ColumnTitle>,
+      key: "uploadFilename",
+      width: "16%",
+      render: (_: unknown, record: FailedQuestion) =>
+        record.uploadFilename ? (
+          <ClampText
+            text={record.uploadFilename}
+            className="break-all text-[13px] leading-snug text-console-ink"
+          />
+        ) : (
+          <EmptyCell />
+        ),
     },
     {
       title: <ColumnTitle>{`Subject · ${ChapterUi.singular}`}</ColumnTitle>,
       key: "topic",
-      width: "20%",
+      width: "17%",
       render: (_: unknown, record: FailedQuestion) => {
         const draft = record.question || record.questionDraft;
         const subjectName = draft?.subject ? subjectMap.get(draft.subject) : undefined;
@@ -294,7 +299,7 @@ export default function FailedQuestionsPage() {
     {
       title: <ColumnTitle>Exams</ColumnTitle>,
       key: "exams",
-      width: "13%",
+      width: "12%",
       render: (_: unknown, record: FailedQuestion) => (
         <OverflowChips
           items={((record.question || record.questionDraft)?.exams || []).map(
@@ -377,7 +382,7 @@ export default function FailedQuestionsPage() {
           dataSource={items}
           rowKey="id"
           loading={loading}
-          // Fixed columns (#, difficulty, actions) are 288px and the rest share 57%;
+          // Fixed columns (#, actions) are 180px and the rest share 65%;
           // the question column gets what is left. Below 940px the table scrolls instead.
           scroll={{ x: 940 }}
           empty={

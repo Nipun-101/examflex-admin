@@ -43,6 +43,8 @@ export interface MatchedQuestion {
 export interface FailedQuestion {
   id: string;
   uploadId: string;
+  /** Sent by the list endpoint only; absent if the upload no longer exists. */
+  uploadFilename?: string;
   questionNumber: number;
   failureStage: string;
   failureMessage: string;
