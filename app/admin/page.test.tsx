@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { message } from "antd";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { AdminDashboardSummary } from "@/app/services/ezprep-api";
 import AdminDashboardPage from "./page";
 
@@ -23,6 +23,8 @@ vi.mock("@/app/services/ezprep-api", async () => {
       getSubjects: vi.fn(),
       getTopics: vi.fn(),
       getTags: vi.fn(),
+      getEquations: vi.fn(),
+      getCounseling: vi.fn(),
     },
   };
 });
@@ -41,6 +43,8 @@ const getExams = vi.mocked(adminDashboardApi.getExams);
 const getSubjects = vi.mocked(adminDashboardApi.getSubjects);
 const getTopics = vi.mocked(adminDashboardApi.getTopics);
 const getTags = vi.mocked(adminDashboardApi.getTags);
+const getEquations = vi.mocked(adminDashboardApi.getEquations);
+const getCounseling = vi.mocked(adminDashboardApi.getCounseling);
 
 const summary: AdminDashboardSummary = {
   activeLearners: 12,
@@ -54,6 +58,8 @@ const summary: AdminDashboardSummary = {
   subjects: 6,
   topics: 20,
   tags: 15,
+  activeEquations: 33,
+  activeCounselingRequests: 7,
 };
 
 async function renderLoadedDashboard() {
@@ -84,6 +90,8 @@ describe("AdminDashboardPage", () => {
     getSubjects.mockReset();
     getTopics.mockReset();
     getTags.mockReset();
+    getEquations.mockReset();
+    getCounseling.mockReset();
     vi.spyOn(message, "error").mockImplementation(
       (() => undefined) as unknown as typeof message.error
     );
@@ -323,6 +331,98 @@ describe("AdminDashboardPage", () => {
 
     await openCard("Tags");
     expect(await screen.findByText("Current")).toBeInTheDocument();
+  });
+
+  it("shows active equation and counseling counts", async () => {
+    await renderLoadedDashboard();
+
+    const catalog = screen.getByRole("region", { name: "Catalog" });
+    expect(catalog).toHaveTextContent("Active equations33");
+    const premium = screen.getByRole("region", { name: "Premium Services" });
+    expect(premium).toHaveTextContent("Active counseling requests7");
+  });
+
+  it("shows zero when the API omits the new counts", async () => {
+    getSummary.mockResolvedValue({
+      message: "ok",
+      data: {
+        ...summary,
+        activeEquations: undefined,
+        activeCounselingRequests: undefined,
+      } as unknown as AdminDashboardSummary,
+    });
+    render(<AdminDashboardPage />);
+
+    const catalog = await screen.findByRole("region", { name: "Catalog" });
+    expect(catalog).toHaveTextContent("Active equations0");
+    const premium = screen.getByRole("region", { name: "Premium Services" });
+    expect(premium).toHaveTextContent("Active counseling requests0");
+  });
+
+  it("opens equations detail by subject and chapter", async () => {
+    getEquations.mockResolvedValue({
+      message: "ok",
+      data: {
+        totalActive: 33,
+        bySubjectAndTopic: [
+          {
+            subjectId: "s1",
+            subjectName: "Physics",
+            topicId: "t1",
+            topicName: "Optics",
+            count: 21,
+          },
+          { subjectId: "", subjectName: "Unassigned", topicName: "No chapter", count: 12 },
+        ],
+      },
+    });
+
+    await renderLoadedDashboard();
+    await openCard("Active equations");
+
+    expect(await screen.findByText("Optics")).toBeInTheDocument();
+    expect(screen.getByText("Physics")).toBeInTheDocument();
+    expect(screen.getByText("No chapter")).toBeInTheDocument();
+    expect(getEquations).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens counseling detail with readable status names", async () => {
+    getCounseling.mockResolvedValue({
+      message: "ok",
+      data: {
+        totalActive: 7,
+        byStatus: [
+          { name: "booked", count: 4 },
+          { name: "acknowledged", count: 3 },
+          { name: "escalated", count: 0 },
+        ],
+      },
+    });
+
+    await renderLoadedDashboard();
+    await openCard("Active counseling requests");
+
+    expect(await screen.findByText("Booked")).toBeInTheDocument();
+    expect(screen.getByText("Acknowledged")).toBeInTheDocument();
+    expect(screen.getByText("escalated")).toBeInTheDocument();
+    expect(getCounseling).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Active equations", getEquations],
+    ["Active counseling requests", getCounseling],
+  ])("renders an empty table when %s detail has no rows", async (label, fetcher) => {
+    (fetcher as Mock<() => Promise<unknown>>).mockResolvedValue({
+      message: "ok",
+      data: { totalActive: 0 },
+    });
+
+    await renderLoadedDashboard();
+    await openCard(label);
+
+    await waitFor(() =>
+      expect(document.querySelector(".ant-modal .ant-empty")).toBeInTheDocument()
+    );
   });
 
   it("shows a loader in the modal while details load", async () => {

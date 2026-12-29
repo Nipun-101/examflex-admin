@@ -13,6 +13,8 @@ export interface AdminDashboardSummary {
   subjects: number;
   topics: number;
   tags: number;
+  activeEquations: number;
+  activeCounselingRequests: number;
 }
 
 export interface NamedCount {
@@ -123,6 +125,17 @@ export interface AdminDashboardTags {
   }>;
 }
 
+export interface AdminDashboardEquations {
+  totalActive: number;
+  bySubjectAndTopic: AdminDashboardQuestions["bySubjectAndTopic"];
+}
+
+export interface AdminDashboardCounseling {
+  totalActive: number;
+  /** `name` is a counseling request status. */
+  byStatus: NamedCount[];
+}
+
 const PREFIX = "/v1/admin/dashboard";
 
 export const adminDashboardApi = {
@@ -182,6 +195,16 @@ export const adminDashboardApi = {
   getTags() {
     return ezPrepApiClient.get<ApiItemResponse<AdminDashboardTags>>(
       `${PREFIX}/tags`
+    );
+  },
+  getEquations() {
+    return ezPrepApiClient.get<ApiItemResponse<AdminDashboardEquations>>(
+      `${PREFIX}/equations`
+    );
+  },
+  getCounseling() {
+    return ezPrepApiClient.get<ApiItemResponse<AdminDashboardCounseling>>(
+      `${PREFIX}/counseling`
     );
   },
 };
