@@ -28,6 +28,8 @@ describe("adminDashboardApi", () => {
     await adminDashboardApi.getSubjects();
     await adminDashboardApi.getTopics();
     await adminDashboardApi.getTags();
+    await adminDashboardApi.getEquations();
+    await adminDashboardApi.getCounseling();
 
     expect(get.mock.calls.map((call) => call[0])).toEqual([
       "/v1/admin/dashboard",
@@ -42,6 +44,8 @@ describe("adminDashboardApi", () => {
       "/v1/admin/dashboard/subjects",
       "/v1/admin/dashboard/topics",
       "/v1/admin/dashboard/tags",
+      "/v1/admin/dashboard/equations",
+      "/v1/admin/dashboard/counseling",
     ]);
   });
 });

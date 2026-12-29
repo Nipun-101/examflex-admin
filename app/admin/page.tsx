@@ -13,6 +13,8 @@ import {
   FlaskConical,
   Layers,
   List,
+  MessagesSquare,
+  Sigma,
   Tag,
   Users,
   Zap,
@@ -20,8 +22,11 @@ import {
 } from "lucide-react";
 import {
   adminDashboardApi,
+  COUNSELING_STATUS_LABELS,
   formatEzPrepError,
+  type AdminDashboardEquations,
   type AdminDashboardSummary,
+  type CounselingRequestStatus,
 } from "@/app/services/ezprep-api";
 import { PageLoader } from "@/app/components/PageLoader";
 import { ChapterUi } from "@/app/lib/chapter-ui";
@@ -37,7 +42,9 @@ type MetricKey =
   | "exams"
   | "subjects"
   | "topics"
-  | "tags";
+  | "tags"
+  | "equations"
+  | "counseling";
 
 type DashboardCard = {
   key: MetricKey;
@@ -145,7 +152,7 @@ const SECTIONS: DashboardSection[] = [
   },
   {
     title: "Catalog",
-    description: "Active exams, subjects, chapters, and tags that questions attach to.",
+    description: "Active exams, subjects, chapters, tags, and equations.",
     grid: FOUR_UP,
     cards: [
       {
@@ -180,6 +187,29 @@ const SECTIONS: DashboardSection[] = [
         icon: Tag,
         tile: TILE.sand,
       },
+      {
+        key: "equations",
+        label: "Active equations",
+        countKey: "activeEquations",
+        description: "Equation book entries that are switched on.",
+        icon: Sigma,
+        tile: TILE.violet,
+      },
+    ],
+  },
+  {
+    title: "Premium Services",
+    description: "Students waiting on guidance.",
+    grid: FOUR_UP,
+    cards: [
+      {
+        key: "counseling",
+        label: "Active counseling requests",
+        countKey: "activeCounselingRequests",
+        description: "Booked requests that are not yet completed.",
+        icon: MessagesSquare,
+        tile: TILE.rose,
+      },
     ],
   },
 ];
@@ -198,6 +228,8 @@ const DETAIL_FETCHERS: Record<MetricKey, () => Promise<{ data: unknown }>> = {
   subjects: () => adminDashboardApi.getSubjects(),
   topics: () => adminDashboardApi.getTopics(),
   tags: () => adminDashboardApi.getTags(),
+  equations: () => adminDashboardApi.getEquations(),
+  counseling: () => adminDashboardApi.getCounseling(),
 };
 
 function namedColumns(nameTitle: string) {
@@ -205,6 +237,27 @@ function namedColumns(nameTitle: string) {
     { title: nameTitle, dataIndex: "name", key: "name" },
     { title: "Count", dataIndex: "count", key: "count", width: 100 },
   ];
+}
+
+function SubjectChapterTable({
+  rows,
+}: {
+  rows: AdminDashboardEquations["bySubjectAndTopic"];
+}) {
+  return (
+    <Table
+      size="small"
+      pagination={false}
+      scroll={{ x: true }}
+      rowKey={(item) => `${item.subjectId}-${item.topicId || item.topicName}`}
+      dataSource={rows}
+      columns={[
+        { title: "Subject", dataIndex: "subjectName", key: "subjectName" },
+        { title: ChapterUi.singular, dataIndex: "topicName", key: "topicName" },
+        { title: "Count", dataIndex: "count", key: "count", width: 100 },
+      ]}
+    />
+  );
 }
 
 function DetailTables({ metric, data }: { metric: MetricKey; data: unknown }) {
@@ -418,6 +471,34 @@ function DetailTables({ metric, data }: { metric: MetricKey; data: unknown }) {
         columns={[
           { title: ChapterUi.singular, dataIndex: "name", key: "name" },
           { title: "Subject", dataIndex: "subjectName", key: "subjectName" },
+        ]}
+      />
+    );
+  }
+
+  if (metric === "equations") {
+    return (
+      <SubjectChapterTable
+        rows={(row.bySubjectAndTopic as AdminDashboardEquations["bySubjectAndTopic"]) || []}
+      />
+    );
+  }
+
+  if (metric === "counseling") {
+    return (
+      <Table
+        size="small"
+        pagination={false}
+        rowKey="name"
+        dataSource={(row.byStatus as Array<{ name: CounselingRequestStatus; count: number }>) || []}
+        columns={[
+          {
+            title: "Status",
+            dataIndex: "name",
+            key: "name",
+            render: (value: CounselingRequestStatus) => COUNSELING_STATUS_LABELS[value] ?? value,
+          },
+          { title: "Count", dataIndex: "count", key: "count", width: 100 },
         ]}
       />
     );
